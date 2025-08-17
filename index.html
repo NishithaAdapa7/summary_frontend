@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AI Summary MVP</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- External stylesheet -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <h1>AI-powered Meeting Summary</h1>
+
+    <label>Upload transcript (.txt)</label>
+    <input id="fileInput" type="file" accept=".txt" />
+
+    <label>Or paste transcript</label>
+    <textarea id="transcript" rows="10" placeholder="Paste your meeting or call transcript here..."></textarea>
+
+    <label>Custom instruction/prompt</label>
+    <input id="prompt" type="text" placeholder='e.g., "Summarize in bullet points for executives" or "Highlight only action items"' />
+
+    <div class="actions">
+      <button id="summarizeBtn">Generate Summary</button>
+      <button id="clearBtn" class="secondary">Clear</button>
+    </div>
+
+    <label>Generated summary (editable)</label>
+    <textarea id="summary" rows="12" placeholder="Your summary will appear here. You can edit it before sending."></textarea>
+
+    <div class="grid-2">
+      <div>
+        <label>Recipients (comma or semicolon separated)</label>
+        <input id="recipients" type="text" placeholder="alice@acme.com; bob@acme.com" />
+      </div>
+      <div>
+        <label>Email subject (optional)</label>
+        <input id="subject" type="text" placeholder="Meeting Summary" />
+      </div>
+    </div>
+    <button id="sendBtn">Send Email</button>
+
+    <p class="hint" id="status"></p>
+  </div>
+
+  <script>
+    // Set your backend URL to the deployed Render URL
+    const API_BASE = "https://summary-backend-pnux.onrender.com";
+
+    const fileInput = document.getElementById("fileInput");
+    const transcriptEl = document.getElementById("transcript");
+    const promptEl = document.getElementById("prompt");
+    const summaryEl = document.getElementById("summary");
+    const recipientsEl = document.getElementById("recipients");
+    const subjectEl = document.getElementById("subject");
+    const statusEl = document.getElementById("status");
+
+    fileInput.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const text = await file.text();
+      transcriptEl.value = text;
+    });
+
+    document.getElementById("clearBtn").onclick = () => {
+      transcriptEl.value = "";
+      promptEl.value = "";
+      summaryEl.value = "";
+      recipientsEl.value = "";
+      subjectEl.value = "";
+      statusEl.textContent = "";
+    };
+
+    document.getElementById("summarizeBtn").onclick = async () => {
+      const transcript = transcriptEl.value.trim();
+      const prompt = promptEl.value.trim();
+      if (!transcript || !prompt) {
+        status("Please provide both transcript and prompt.", "error");
+        return;
+      }
+      status("Generating summary...", "info");
+      try {
+        const resp = await fetch(`${API_BASE}/summarize`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ transcript, prompt })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Summarization failed");
+        summaryEl.value = data.summary || "";
+        status("Summary generated. You can edit it before sending.", "success");
+      } catch (e) {
+        status("Error: " + e.message, "error");
+      }
+    };
+
+    document.getElementById("sendBtn").onclick = async () => {
+      const to = recipientsEl.value.trim();
+      const summary = summaryEl.value.trim();
+      const subject = subjectEl.value.trim();
+      if (!to || !summary) {
+        status("Please provide recipients and a non-empty summary.", "error");
+        return;
+      }
+      status("Sending email...", "info");
+      try {
+        const resp = await fetch(`${API_BASE}/email`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ to, subject, summary })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || "Email failed");
+        status("Email sent ✅ (messageId: " + (data.messageId || "ok") + ")", "success");
+      } catch (e) {
+        status("Error: " + e.message, "error");
+      }
+    };
+
+    function status(msg, type="info") {
+      statusEl.textContent = msg;
+      statusEl.className = "hint " + type;
+    }
+  </script>
+</body>
+</html>
